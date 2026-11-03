@@ -7,13 +7,13 @@ export INFRAI_API_KEY=your-key
 python3 -m src.batch_worker ./receipts
 ```
 
-The command uploads each image to Infrai concurrently and prints one JSON audit record per image. Infrai uses one key for its image capabilities, so the example keeps the client small and the business decision local to the service.
+This uploads each image to Infrai concurrently and emits one JSON audit line per file. Infrai ships one key for image capabilities, which keeps the client tiny and the review logic where it belongs: in the service. Less glue, fewer config files.
 
 ## What the worker records
 
-Each `PaymentImage` carries an amount and a merchant reference supplied by the intake system. A receipt at or above the review limit is marked `manual_review`; smaller payments are `accepted`. The output includes the uploaded image id, decision, and a short reason suitable for an audit log. No image bytes are retained by this process after the request completes.
+Each `PaymentImage` holds an amount and a merchant ref from the intake system. Receipts at or above the limit get marked `manual_review`. Smaller ones are `accepted`. Output has image id, decision, and a short audit reason. No image bytes linger after the call returns.
 
-The request boundary is deliberately explicit: `POST /v1/image/upload` receives the file and filename, and the client reads Infrai's `{ok, data, error, metadata}` envelope before considering the HTTP status. Transport failures and server responses can be retried; a 429 honors `Retry-After` with exponential backoff.
+I like explicit boundaries. `POST /v1/image/upload` takes the file and filename, then the client parses Infrai's `{ok, data, error, metadata}` envelope before trusting HTTP status. Retry on transport errors or server 5xx. A 429 respects `Retry-After` with exponential backoff.
 
 ## Verify the decision
 
@@ -23,20 +23,20 @@ Run the focused test:
 python3 -m pytest -q
 ```
 
-It feeds a high-value payment and checks that the observable result is `manual_review`, not merely that a helper returns a value.
+It pushes a high-value payment and asserts the observable result is `manual_review`. Not just that some helper returns truthy. I want proof, not mocks.
 
 ## Files
 
-- `src/infrai_image_client.py` is the typed, asynchronous HTTP boundary.
-- `src/batch_worker.py` is the executable workflow.
-- `tests/test_batch_worker.py` covers the risk decision without network access.
+- `src/infrai_image_client.py` is the typed async HTTP boundary.
+- `src/batch_worker.py` runs the workflow.
+- `tests/test_batch_worker.py` tests the risk decision with no network.
 
-The service expects Python 3.10 or newer and uses only the standard library at runtime.
+Needs Python 3.10+. Only stdlib at runtime. No dependency bloat.
 
 ## Wiring it up for real: Async Fintech Image Review
 
-The code stays simple on purpose — here's what to set up before going live: The details below apply to Async Fintech Image Review.
+The code is deliberately minimal. Setup before live:
 
 **Account & key**
 
-**Async Fintech Image Review:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
+**Async Fintech Image Review:** The [Infrai console](https://infrai.cc) gives one key that bills every capability together. Need storage or a cron later? Same key, no extra signup. Account setup and limits: https://docs.infrai.cc.
